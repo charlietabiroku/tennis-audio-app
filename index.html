@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>審判いらず＆練習効率UPの神ツール - 音声カウントシステム</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --accent: #38bdf8;
+      --good: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1d4ed8 0, var(--bg) 40%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+
+    .app {
+      width: min(920px, 100%);
+      background: rgba(30, 41, 59, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.45);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.25rem, 2.5vw, 2rem);
+      line-height: 1.4;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      margin: 6px 0 20px;
+      font-size: 0.95rem;
+    }
+
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .player {
+      background: #0b1220;
+      border-radius: 14px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 16px;
+      text-align: center;
+    }
+
+    .player h2 {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .points {
+      margin: 8px 0 14px;
+      font-size: clamp(2rem, 8vw, 3.2rem);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      color: #062036;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.93; }
+    button:active { transform: translateY(1px); }
+
+    .btn-score { background: var(--good); }
+    .btn-reset { background: var(--danger); color: #2f0202; }
+    .btn-call { background: var(--accent); }
+    .btn-judge { background: var(--warn); color: #392700; }
+
+    .status {
+      margin-top: 16px;
+      background: #0b1220;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .status p {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    .call-buttons {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(120px, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 700px) {
+      .scoreboard { grid-template-columns: 1fr; }
+      .call-buttons { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>審判いらず＆練習効率UPの神ツール<br>音声カウントシステム</h1>
+    <p class="subtitle">A / B の得点を数字で表示。得点時にコール音声を再生。LET / OUT / FAULT は専用ボタンで単独再生。</p>
+
+    <section class="scoreboard">
+      <article class="player">
+        <h2>プレイヤー A</h2>
+        <div class="points" id="pointA">0</div>
+        <button class="btn-score" id="addA">A +</button>
+      </article>
+      <article class="player">
+        <h2>プレイヤー B</h2>
+        <div class="points" id="pointB">0</div>
+        <button class="btn-score" id="addB">B +</button>
+      </article>
+    </section>
+
+    <div class="controls">
+      <button class="btn-call" id="playScore">現在スコアをコール</button>
+      <button class="btn-reset" id="resetScore">スコアを0-0にリセット</button>
+    </div>
+
+    <section class="call-buttons">
+      <button class="btn-judge" data-call="let">LET</button>
+      <button class="btn-judge" data-call="out">OUT</button>
+      <button class="btn-judge" data-call="fault">FAULT</button>
+    </section>
+
+    <section class="status">
+      <p><strong>表示中スコア:</strong> <span id="scoreText">0 - 0</span></p>
+      <p><strong>審判コール:</strong> <span id="callText">love-all</span></p>
+    </section>
+  </main>
+
+  <script>
+    const pointAEl = document.getElementById('pointA');
+    const pointBEl = document.getElementById('pointB');
+    const scoreTextEl = document.getElementById('scoreText');
+    const callTextEl = document.getElementById('callText');
+
+    const addAButton = document.getElementById('addA');
+    const addBButton = document.getElementById('addB');
+    const playScoreButton = document.getElementById('playScore');
+    const resetButton = document.getElementById('resetScore');
+    const judgeButtons = [...document.querySelectorAll('.btn-judge')];
+
+    const audioBase = 'audio';
+    const scoreTerms = ['love', 'fifteen', 'thirty', 'forty'];
+
+    let pointA = 0;
+    let pointB = 0;
+
+    function clampTennisPoint(point) {
+      return Math.max(0, Math.min(3, point));
+    }
+
+    function toTennisTerm(point) {
+      return scoreTerms[clampTennisPoint(point)];
+    }
+
+    function getCallText() {
+      const a = toTennisTerm(pointA);
+      const b = toTennisTerm(pointB);
+
+      if (pointA === pointB) {
+        return `${a}-all`;
+      }
+
+      return `${a}-${b}`;
+    }
+
+    function updateUI() {
+      pointAEl.textContent = pointA;
+      pointBEl.textContent = pointB;
+      scoreTextEl.textContent = `${pointA} - ${pointB}`;
+      callTextEl.textContent = getCallText();
+    }
+
+    function playAudio(name) {
+      const audio = new Audio(`${audioBase}/${name}.mp3`);
+      audio.play().catch(() => {
+        // ユーザー操作外で再生拒否される可能性を無視
+      });
+    }
+
+    function playScoreCall() {
+      let call = getCallText();
+      // 要望に沿って念のため同点時の表現を強制
+      call = call
+        .replace('fifteen-fifteen', 'fifteen-all')
+        .replace('thirty-thirty', 'thirty-all');
+
+      callTextEl.textContent = call;
+      playAudio(call);
+    }
+
+    function addPoint(player) {
+      if (player === 'A') {
+        pointA += 1;
+      } else {
+        pointB += 1;
+      }
+
+      updateUI();
+      playScoreCall();
+    }
+
+    addAButton.addEventListener('click', () => addPoint('A'));
+    addBButton.addEventListener('click', () => addPoint('B'));
+    playScoreButton.addEventListener('click', playScoreCall);
+
+    resetButton.addEventListener('click', () => {
+      pointA = 0;
+      pointB = 0;
+      updateUI();
+      playScoreCall();
+    });
+
+    judgeButtons.forEach((button) => {
+      button.addEventListener('click', () => {
+        const call = button.dataset.call;
+        playAudio(call);
+      });
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
