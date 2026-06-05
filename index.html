@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tennis Audio Score</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #0f5132, #198754);
+      color: #fff;
+    }
+
+    main {
+      width: min(92vw, 440px);
+      padding: 32px;
+      border-radius: 24px;
+      background: rgb(0 0 0 / 0.32);
+      box-shadow: 0 20px 48px rgb(0 0 0 / 0.28);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 20px;
+      font-size: clamp(1.8rem, 6vw, 2.5rem);
+    }
+
+    #score {
+      margin: 16px 0;
+      font-size: clamp(3rem, 18vw, 5.5rem);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    #mode {
+      display: inline-block;
+      min-width: 7em;
+      margin-bottom: 24px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgb(255 255 255 / 0.18);
+      font-weight: 700;
+    }
+
+    .button-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font: inherit;
+      font-weight: 700;
+      color: #0f5132;
+      background: #fff;
+      cursor: pointer;
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+
+    button:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    .point-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    #audioButton {
+      background: #ffc107;
+      color: #212529;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>テニススコア</h1>
+    <div id="score" aria-live="polite">0 - 0</div>
+    <div id="mode">デュース</div>
+
+    <div class="button-grid">
+      <button id="audioButton" type="button">音声ON</button>
+      <div class="point-buttons">
+        <button id="pointA" type="button">サーバー +1</button>
+        <button id="pointB" type="button">レシーバー +1</button>
+      </div>
+      <button id="modeButton" type="button">デュース / ノーデュース 切替</button>
+    </div>
+  </main>
+
+  <script>
+    let scoreA = 0; // Server
+    let scoreB = 0; // Receiver
+    let audioEnabled = false;
+    let currentAudio = null;
+    let deuceMode = true; // ← 切替
+
+    const scoreNumbers = [0, 15, 30, 40];
+    const scoreNames = ["love", "fifteen", "thirty", "forty"];
+
+    function initAudio() {
+      const audio = new Audio("audio/love-all.mp3");
+      audio.play().then(() => {
+        audio.pause();
+        audioEnabled = true;
+        document.getElementById("audioButton").innerText = "音声ON済み";
+      }).catch(() => {
+        alert("音声ONをもう一度押してください");
+      });
+    }
+
+    function playAudio(name) {
+      if (!audioEnabled) return;
+
+      if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.currentTime = 0;
+      }
+
+      currentAudio = new Audio("audio/" + name + ".mp3");
+      currentAudio.play().catch(() => {});
+    }
+
+    // スコアコール
+    function getScoreCall() {
+
+      if (scoreA === scoreB) {
+        if (scoreA === 0) return "love-all";
+        if (scoreA === 1) return "fifteen-all";
+        if (scoreA === 2) return "thirty-all";
+
+        if (scoreA >= 3) {
+          return deuceMode ? "deuce" : "forty-all";
+        }
+      }
+
+      if (deuceMode) {
+        if (scoreA >= 3 && scoreB >= 3) {
+          if (scoreA === scoreB) return "deuce";
+          if (scoreA > scoreB) return "advantage-server";
+          return "advantage-receiver";
+        }
+      }
+
+      return scoreNames[Math.min(scoreA,3)] + "-" + scoreNames[Math.min(scoreB,3)];
+    }
+
+    // ゲーム終了
+    function isGameOver() {
+
+      if (deuceMode) {
+        if (scoreA >= 4 || scoreB >= 4) {
+          if (Math.abs(scoreA - scoreB) >= 2) return true;
+        }
+      } else {
+        if (scoreA >= 4 || scoreB >= 4) return true;
+      }
+
+      return false;
+    }
+
+    function updateDisplay() {
+      document.getElementById("score").innerText =
+        scoreNumbers[Math.min(scoreA,3)] + " - " +
+        scoreNumbers[Math.min(scoreB,3)];
+
+      document.getElementById("mode").innerText =
+        deuceMode ? "デュース" : "ノーデュース";
+    }
+
+    function resetScore() {
+      scoreA = 0;
+      scoreB = 0;
+      updateDisplay();
+    }
+
+    function addPoint(player) {
+
+      if (player === "A") scoreA++;
+      if (player === "B") scoreB++;
+
+      if (navigator.vibrate) navigator.vibrate(80);
+
+      if (isGameOver()) {
+        playAudio(player === "A" ? "game-server" : "game-receiver");
+        resetScore();
+        return;
+      }
+
+      playAudio(getScoreCall());
+      updateDisplay();
+    }
+
+    // モード切替
+    function toggleMode() {
+      deuceMode = !deuceMode;
+      updateDisplay();
+    }
+
+    // ボタン
+    document.getElementById("audioButton").onclick = initAudio;
+    document.getElementById("pointA").onclick = () => addPoint("A");
+    document.getElementById("pointB").onclick = () => addPoint("B");
+    document.getElementById("modeButton").onclick = toggleMode;
+
+    // 初期
+    updateDisplay();
+  </script>
+</body>
+</html>
